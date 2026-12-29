@@ -147,8 +147,10 @@ function GrowthChartCard({
   title,
   babyName,
   disableAnimation,
+  ageCorrected,
 }: {
   chartData: GrowthChartData;
+  ageCorrected: boolean;
   title: string;
   babyName: string;
   disableAnimation?: boolean;
@@ -188,10 +190,10 @@ function GrowthChartCard({
             <XAxis
               dataKey="ageMonths"
               type="number"
-              domain={[0, 'dataMax']}
+              domain={[Math.min(0, Math.floor(chartData.points[0].ageMonths)), 'dataMax']}
               tick={{ fontSize: 11 }}
-              tickFormatter={(v: number) => v === 0 ? '0' : `${v}`}
-              label={{ value: t('Age (months)'), position: 'insideBottom', offset: -5, fontSize: 11 }}
+              tickFormatter={(v: number) => String(Math.round(v * 10) / 10)}
+              label={{ value: t(ageCorrected ? 'Corrected age (months)' : 'Age (months)'), position: 'insideBottom', offset: -5, fontSize: 11 }}
             />
             <YAxis
               tick={{ fontSize: 11 }}
@@ -252,7 +254,7 @@ function GrowthChartCard({
 }
 
 const GrowthSummarySection: React.FC<GrowthSummarySectionProps & { isPdfExport?: boolean }> = ({
-  growth, growthStandard, babyName, isPdfExport,
+  growth, growthStandard, growthAgeCorrected, babyName, isPdfExport,
 }) => {
   const { t } = useLocalization();
   const [activeChart, setActiveChart] = useState<ChartType>('weight');
@@ -297,13 +299,13 @@ const GrowthSummarySection: React.FC<GrowthSummarySectionProps & { isPdfExport?:
       {isPdfExport ? (
         <>
           {growth.chartData.weight.points.length > 0 && (
-            <GrowthChartCard chartData={growth.chartData.weight} title={chartTitle('weight', growthStandard)} babyName={babyName} disableAnimation />
+            <GrowthChartCard chartData={growth.chartData.weight} title={chartTitle('weight', growthStandard)} babyName={babyName} ageCorrected={growthAgeCorrected} disableAnimation />
           )}
           {growth.chartData.length.points.length > 0 && (
-            <GrowthChartCard chartData={growth.chartData.length} title={chartTitle('length', growthStandard)} babyName={babyName} disableAnimation />
+            <GrowthChartCard chartData={growth.chartData.length} title={chartTitle('length', growthStandard)} babyName={babyName} ageCorrected={growthAgeCorrected} disableAnimation />
           )}
           {growth.chartData.headCircumference.points.length > 0 && (
-            <GrowthChartCard chartData={growth.chartData.headCircumference} title={chartTitle('headCircumference', growthStandard)} babyName={babyName} disableAnimation />
+            <GrowthChartCard chartData={growth.chartData.headCircumference} title={chartTitle('headCircumference', growthStandard)} babyName={babyName} ageCorrected={growthAgeCorrected} disableAnimation />
           )}
         </>
       ) : (
@@ -333,7 +335,7 @@ const GrowthSummarySection: React.FC<GrowthSummarySectionProps & { isPdfExport?:
 
           {/* Active chart */}
           {activeChartData.points.length > 0 && (
-            <GrowthChartCard chartData={activeChartData} title={chartTitle(activeChart, growthStandard)} babyName={babyName} />
+            <GrowthChartCard chartData={activeChartData} title={chartTitle(activeChart, growthStandard)} babyName={babyName} ageCorrected={growthAgeCorrected} />
           )}
         </>
       )}

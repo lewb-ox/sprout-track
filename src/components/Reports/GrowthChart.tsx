@@ -19,7 +19,8 @@ import { useLocalization } from '@/src/context/localization';
 import { useTimezone } from '@/app/context/timezone';
 import { formatDateLong } from '@/src/utils/dateFormat';
 import { toCdcWeightKg, fromCdcWeightKg, weightUnitLabel, formatChartValue } from '@/src/utils/weightUnits';
-import { calculateGrowthAgeMonths, effectiveGrowthStandard } from '@/src/utils/growthStandard';
+import { effectiveGrowthStandard } from '@/src/utils/growthStandard';
+import { gestationInputsFromDays, growthAgeMonths } from '@/src/utils/gestation';
 import {
   buildGrowthReferenceChartPoints,
   resolveGrowthReference,
@@ -53,7 +54,9 @@ interface Settings {
 type ChartDataPoint = GrowthReferenceChartPoint;
 
 interface MeasurementWithPercentile {
+  /** Growth age: corrected for gestation when it is recorded. */
   ageMonths: number;
+  actualAgeMonths: number;
   value: number;
   displayValue: number;
   date: string;
@@ -71,10 +74,6 @@ const genderToCdcSex = (gender: string | null | undefined): number => {
   if (gender === 'FEMALE') return 2;
   return 1; // Default to male if unknown
 };
-
-// Shared growth-age calculation keeps chart/report transition boundaries identical.
-const calculateAgeInMonths = (birthDate: string, measurementDate: string): number =>
-  calculateGrowthAgeMonths(birthDate, measurementDate);
 
 // Helper to convert measurement values to CDC standard units (kg for weight, cm for length)
 const convertToCdcUnit = (value: number, unit: string, type: GrowthMeasurementType): number => {
@@ -304,7 +303,7 @@ const CustomTooltip = ({ active, payload, label, settings, measurementType, t }:
 
 const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
   const { t } = useLocalization();
-  const { dateFormat } = useTimezone();
+  const { dateFormat, userTimezone } = useTimezone();
   const { selectedBaby } = useBaby();
   const chartContainerRef = useRef<HTMLDivElement>(null);
 
@@ -316,11 +315,13 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const gestationDays = selectedBaby?.gestationAtBirthDays ?? null;
+
   // Use fractional growth age for the WHO -> CDC boundary; 24.01 months is CDC.
   const babyAgeMonthsForStandard = useMemo((): number => {
     if (!selectedBaby?.birthDate) return 0;
-    return calculateGrowthAgeMonths(selectedBaby.birthDate.toString(), new Date());
-  }, [selectedBaby]);
+    return growthAgeMonths(selectedBaby.birthDate.toString(), new Date(), gestationDays, userTimezone);
+  }, [selectedBaby, gestationDays, userTimezone]);
 
   const effectiveStandard = effectiveGrowthStandard(
     settings?.growthChartStandard,
@@ -463,7 +464,9 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
     return measurements
       .filter(m => mapMeasurementType(m.type) === measurementType)
       .map(m => {
-        const ageMonths = calculateAgeInMonths(selectedBaby.birthDate!.toString(), m.date);
+        const birthDate = selectedBaby.birthDate!.toString();
+        const ageMonths = growthAgeMonths(birthDate, m.date, gestationDays, userTimezone);
+        const actualAgeMonths = growthAgeMonths(birthDate, m.date, null, userTimezone);
 
         // Convert to reference units (kg/cm) for percentile calculation.
         const cdcValue = convertToCdcUnit(m.value, m.unit, measurementType);
@@ -495,6 +498,7 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
 
         return {
           ageMonths,
+          actualAgeMonths,
           value: cdcValue,
           displayValue,
           date: m.date,
@@ -502,7 +506,8 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
           unit: displayUnit,
         };
       })
-      .filter(m => m.ageMonths >= 0)
+      // Corrected age is negative until the due date; those measurements still count.
+      .filter(m => m.actualAgeMonths >= 0)
       .sort((a, b) => a.ageMonths - b.ageMonths);
   }, [
     growthReferenceSegments,
@@ -511,6 +516,8 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
     selectedBaby,
     settings,
     effectiveStandard,
+    gestationDays,
+    userTimezone,
   ]);
 
   // Calculate baby's current age in months. Do not clamp to the infant reference range.
@@ -581,6 +588,7 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
   );
 
   const latestMeasurement = measurementsWithPercentiles.at(-1);
+  const gestation = gestationDays === null ? null : gestationInputsFromDays(gestationDays);
 
   // Zoom handlers
   const handleZoomIn = useCallback(() => {
@@ -792,9 +800,9 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
               <XAxis
                 dataKey="ageMonths"
                 type="number"
-                domain={[0, 'dataMax']}
-                label={{ value: 'Age (months)', position: 'insideBottom', offset: -10 }}
-                tickFormatter={(value) => value.toString()}
+                domain={[Math.min(0, Math.floor(chartData[0]?.ageMonths ?? 0)), 'dataMax']}
+                label={{ value: gestationDays === null ? 'Age (months)' : t('Corrected age (months)'), position: 'insideBottom', offset: -10 }}
+                tickFormatter={(value) => String(Math.round(value * 10) / 10)}
                 className="growth-chart-axis"
               />
               <YAxis
@@ -918,7 +926,8 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
                   </div>
                 )}
                 <div className={cn(growthChartStyles.measurementAge, "growth-chart-measurement-age")}>
-                  {m.ageMonths.toFixed(1)} months
+                  {m.actualAgeMonths.toFixed(1)} {t('months')}
+                  {gestationDays !== null && ` (${m.ageMonths.toFixed(1)} ${t('corrected')})`}
                 </div>
                 <div className={cn(growthChartStyles.measurementDate, "growth-chart-measurement-date")}>
                   {formatDateLong(new Date(m.date), dateFormat)}
@@ -937,6 +946,13 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
         <p className={cn(growthChartStyles.legendSubtext, "growth-chart-legend-subtext")}>
           {t('Percentile lines show how your baby compares to other children of the same age and sex. The 50th percentile represents the median.')}
         </p>
+        {gestation && (
+          <p className={cn(growthChartStyles.legendSubtext, "growth-chart-legend-subtext")}>
+            {t('Ages are corrected for gestational age at birth ({weeks} weeks {days} days).')
+              .replace('{weeks}', gestation.weeks)
+              .replace('{days}', gestation.days)}
+          </p>
+        )}
       </div>
 
       {/* No measurements message */}

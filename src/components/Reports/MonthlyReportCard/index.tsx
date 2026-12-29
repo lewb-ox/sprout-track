@@ -71,7 +71,8 @@ const MonthlyReportCard: React.FC<MonthlyReportCardProps> = ({ className }) => {
 
     try {
       const authToken = localStorage.getItem('authToken');
-      const response = await fetch(`/api/babies/${selectedBaby.id}/report/${yearMonth}`, {
+      const timezone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const response = await fetch(`/api/babies/${selectedBaby.id}/report/${yearMonth}?timezone=${timezone}`, {
         cache: 'no-store',
         headers: {
           'Authorization': authToken ? `Bearer ${authToken}` : '',
@@ -308,7 +309,7 @@ const MonthlyReportCard: React.FC<MonthlyReportCardProps> = ({ className }) => {
       ) : (
         <>
           {/* Growth */}
-          <GrowthSummarySection growth={reportData.growth} growthStandard={reportData.growthStandard} babyName={selectedBaby.firstName} isPdfExport={isPdfMode} />
+          <GrowthSummarySection growth={reportData.growth} growthStandard={reportData.growthStandard} growthAgeCorrected={reportData.growthAgeCorrected} babyName={selectedBaby.firstName} isPdfExport={isPdfMode} />
 
           {/* Feeding */}
           <FeedingSection feeding={reportData.feeding} />
