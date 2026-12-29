@@ -30,6 +30,12 @@ import { useTimezone } from '@/app/context/timezone';
 import { formatDateLong } from '@/src/utils/dateFormat';
 import FeedTimerTypesField from '@/src/components/forms/FeedTimerTypesField';
 import { FEED_TIMER_CATEGORIES, FeedTimerCategory, parseFeedTimerTypes } from '@/src/utils/feedTimerConfig';
+import {
+  MAX_GESTATION_WEEKS,
+  MIN_GESTATION_WEEKS,
+  gestationDaysFromInputs,
+  gestationInputsFromDays,
+} from '@/src/utils/gestation';
 
 interface BabyFormProps {
   isOpen: boolean;
@@ -45,6 +51,7 @@ const defaultFormData = {
   firstName: '',
   lastName: '',
   birthDate: undefined as Date | undefined,
+  gestation: gestationInputsFromDays(null),
   gender: '',
   inactive: false,
   feedWarningTime: '03:00',
@@ -80,6 +87,7 @@ export default function BabyForm({
         firstName: baby.firstName,
         lastName: baby.lastName,
         birthDate,
+        gestation: gestationInputsFromDays(baby.gestationAtBirthDays),
         gender: baby.gender || '',
         inactive: baby.inactive || false,
         feedWarningTime: baby.feedWarningTime || '03:00',
@@ -96,6 +104,8 @@ export default function BabyForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
+
+    const { gestation, ...babyFields } = formData;
 
     try {
       setIsSubmitting(true);
@@ -114,8 +124,9 @@ export default function BabyForm({
         method: isEditing ? 'PUT' : 'POST',
         headers,
         body: JSON.stringify({
-          ...formData,
+          ...babyFields,
           id: baby?.id,
+          gestationAtBirthDays: gestationDaysFromInputs(gestation.weeks, gestation.days),
           birthDate: formData.birthDate,
           gender: formData.gender as Gender,
           // null = all feeds count (default)
@@ -222,6 +233,25 @@ export default function BabyForm({
                 <option value="FEMALE">{t('Girl')}</option>
               </select>
             </div>
+          </div>
+          <div>
+            <label className="sb-fl" htmlFor="sbBabyGestationWeeks">
+              {t('Gestational age at birth')} <span className="sb-fl-opt">({t('optional')})</span>
+            </label>
+            <div className="sb-f2">
+              <input id="sbBabyGestationWeeks" className="sb-fi" type="number" inputMode="numeric"
+                min={MIN_GESTATION_WEEKS} max={MAX_GESTATION_WEEKS} step={1}
+                placeholder={t('Weeks')} aria-label={t('Weeks')}
+                value={formData.gestation.weeks}
+                onChange={(e) => setFormData({ ...formData, gestation: { ...formData.gestation, weeks: e.target.value } })} />
+              <select className="sb-fi" aria-label={t('Days')} value={formData.gestation.days}
+                onChange={(e) => setFormData({ ...formData, gestation: { ...formData.gestation, days: e.target.value } })}>
+                {[0, 1, 2, 3, 4, 5, 6].map((day) => (
+                  <option key={day} value={String(day)}>{day} {t('days')}</option>
+                ))}
+              </select>
+            </div>
+            <p className="sb-fh">{t('Used to correct growth percentiles for babies born early or late.')}</p>
           </div>
           <div className="sb-fgroup">
             <b>{t('Gentle nudges')}</b>
@@ -339,6 +369,46 @@ export default function BabyForm({
                 />
               </PopoverContent>
             </Popover>
+          </div>
+          <div>
+            <label htmlFor={`${formId}-gestation-weeks`} className="form-label">
+              {t('Gestational age at birth')} ({t('optional')})
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                id={`${formId}-gestation-weeks`}
+                type="number"
+                inputMode="numeric"
+                min={MIN_GESTATION_WEEKS}
+                max={MAX_GESTATION_WEEKS}
+                step={1}
+                value={formData.gestation.weeks}
+                onChange={(e) =>
+                  setFormData({ ...formData, gestation: { ...formData.gestation, weeks: e.target.value } })
+                }
+                className="w-full"
+                placeholder={t('Weeks')}
+                aria-label={t('Weeks')}
+              />
+              <Select
+                value={formData.gestation.days}
+                onValueChange={(value) =>
+                  setFormData({ ...formData, gestation: { ...formData.gestation, days: value } })
+                }
+              >
+                <SelectTrigger className="w-full" aria-label={t('Days')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {[0, 1, 2, 3, 4, 5, 6].map((day) => (
+                    <SelectItem key={day} value={String(day)}>{day} {t('days')}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <p className="text-sm text-gray-500 mt-1">
+              {t('Used to correct growth percentiles for babies born early or late.')}
+            </p>
           </div>
           <div>
             <label htmlFor={`${formId}-gender`} className="form-label">{t('Gender')}</label>

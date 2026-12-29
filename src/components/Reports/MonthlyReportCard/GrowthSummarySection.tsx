@@ -15,6 +15,8 @@ import {
   buildGrowthChartYAxis,
   formatGrowthChartAxisTick,
 } from '@/src/utils/growthChartAxis';
+import { percentileLinesFor } from '@/src/utils/ukWhoGrowth';
+import type { GrowthStandard } from '@/src/utils/growthStandard';
 
 type ChartType = 'weight' | 'length' | 'headCircumference';
 
@@ -23,28 +25,6 @@ const chartTypeConfig: { type: ChartType; label: string; icon: React.ReactNode }
   { type: 'length', label: 'Length / Height', icon: <Ruler aria-hidden="true" className="h-4 w-4" /> },
   { type: 'headCircumference', label: 'Head', icon: <CircleDot aria-hidden="true" className="h-4 w-4" /> },
 ];
-
-// Percentile line colors matching GrowthChart.tsx
-const percentileLines = [
-  { dataKey: 'p3', stroke: '#94a3b8', width: 1, dash: '2 2' },
-  { dataKey: 'p10', stroke: '#64748b', width: 1, dash: '4 2' },
-  { dataKey: 'p25', stroke: '#475569', width: 1.5, dash: '' },
-  { dataKey: 'p50', stroke: '#14b8a6', width: 2, dash: '' },
-  { dataKey: 'p75', stroke: '#475569', width: 1.5, dash: '' },
-  { dataKey: 'p90', stroke: '#64748b', width: 1, dash: '4 2' },
-  { dataKey: 'p97', stroke: '#94a3b8', width: 1, dash: '2 2' },
-] as const;
-
-function p(percentile: `p${number}`) {
-  return +percentile.slice(1);
-}
-
-function ordinal(percentile: string) {
-  if (percentile.endsWith('1')) return 'st';
-  if (percentile.endsWith('2')) return 'nd';
-  if (percentile.endsWith('3')) return 'rd';
-  return 'th';
-}
 
 function formatTrend(trend: 'up' | 'down' | 'stable'): string {
   if (trend === 'up') return '↑';
@@ -147,8 +127,12 @@ function GrowthChartCard({
   title,
   babyName,
   disableAnimation,
+  standard,
+  ageCorrected,
 }: {
   chartData: GrowthChartData;
+  standard: GrowthStandard;
+  ageCorrected: boolean;
   title: string;
   babyName: string;
   disableAnimation?: boolean;
@@ -164,14 +148,9 @@ function GrowthChartCard({
     );
   }
 
+  const percentileLines = percentileLinesFor(standard);
   const allValues = chartData.points.flatMap(p => [
-    p.p3,
-    p.p10,
-    p.p25,
-    p.p50,
-    p.p75,
-    p.p90,
-    p.p97,
+    ...percentileLines.map(line => p[line.dataKey]),
     p.measurement,
   ]);
   const unit = chartData.unit || '';
@@ -188,10 +167,10 @@ function GrowthChartCard({
             <XAxis
               dataKey="ageMonths"
               type="number"
-              domain={[0, 'dataMax']}
+              domain={[Math.min(0, Math.floor(chartData.points[0].ageMonths)), 'dataMax']}
               tick={{ fontSize: 11 }}
-              tickFormatter={(v: number) => v === 0 ? '0' : `${v}`}
-              label={{ value: t('Age (months)'), position: 'insideBottom', offset: -5, fontSize: 11 }}
+              tickFormatter={(v: number) => String(Math.round(v * 10) / 10)}
+              label={{ value: t(ageCorrected ? 'Corrected age (months)' : 'Age (months)'), position: 'insideBottom', offset: -5, fontSize: 11 }}
             />
             <YAxis
               tick={{ fontSize: 11 }}
@@ -222,10 +201,10 @@ function GrowthChartCard({
                 key={line.dataKey}
                 type="monotone"
                 dataKey={line.dataKey}
-                name={`${p(line.dataKey)}${t(ordinal(line.dataKey))}`}
+                name={line.name.replace(/(\D+)$/, suffix => t(suffix))}
                 stroke={line.stroke}
                 strokeWidth={line.width}
-                strokeDasharray={line.dash || undefined}
+                strokeDasharray={line.dash}
                 dot={false}
                 connectNulls={false}
                 isAnimationActive={!disableAnimation}
@@ -252,16 +231,16 @@ function GrowthChartCard({
 }
 
 const GrowthSummarySection: React.FC<GrowthSummarySectionProps & { isPdfExport?: boolean }> = ({
-  growth, growthStandard, babyName, isPdfExport,
+  growth, growthStandard, growthAgeCorrected, babyName, isPdfExport,
 }) => {
   const { t } = useLocalization();
   const [activeChart, setActiveChart] = useState<ChartType>('weight');
 
-  const chartTitle = (type: ChartType, standard: 'CDC' | 'WHO'): string => {
-    const keys: Record<ChartType, { CDC: string; WHO: string }> = {
-      weight: { CDC: 'Weight-for-age (CDC)', WHO: 'Weight-for-age (WHO)' },
-      length: { CDC: 'Length/Height-for-age (CDC)', WHO: 'Length-for-age (WHO)' },
-      headCircumference: { CDC: 'Head circ.-for-age (CDC)', WHO: 'Head circ.-for-age (WHO)' },
+  const chartTitle = (type: ChartType, standard: GrowthStandard): string => {
+    const keys: Record<ChartType, Record<GrowthStandard, string>> = {
+      weight: { CDC: 'Weight-for-age (CDC)', WHO: 'Weight-for-age (WHO)', UK_WHO: 'Weight-for-age (UK-WHO)' },
+      length: { CDC: 'Length/Height-for-age (CDC)', WHO: 'Length-for-age (WHO)', UK_WHO: 'Length/Height-for-age (UK-WHO)' },
+      headCircumference: { CDC: 'Head circ.-for-age (CDC)', WHO: 'Head circ.-for-age (WHO)', UK_WHO: 'Head circ.-for-age (UK-WHO)' },
     };
     return keys[type][standard];
   };
@@ -282,7 +261,7 @@ const GrowthSummarySection: React.FC<GrowthSummarySectionProps & { isPdfExport?:
       {/* Metric grid */}
       <div className={cn(s.metricGrid4)}>
         <MetricCard label={t('Weight')} metric={growth.weight} />
-        <MetricCard label={t(growthStandard === 'CDC' ? 'Length / Height' : 'Length')} metric={growth.length} />
+        <MetricCard label={t(growthStandard === 'WHO' ? 'Length' : 'Length / Height')} metric={growth.length} />
         <MetricCard label={t('Head circ.')} metric={growth.headCircumference} />
         <div className={cn(s.metricCard, 'report-card-metric')}>
           <p className={cn(s.metricLabel, 'report-card-metric-label')}>{t('Growth velocity')}</p>
@@ -297,13 +276,13 @@ const GrowthSummarySection: React.FC<GrowthSummarySectionProps & { isPdfExport?:
       {isPdfExport ? (
         <>
           {growth.chartData.weight.points.length > 0 && (
-            <GrowthChartCard chartData={growth.chartData.weight} title={chartTitle('weight', growthStandard)} babyName={babyName} disableAnimation />
+            <GrowthChartCard chartData={growth.chartData.weight} title={chartTitle('weight', growthStandard)} babyName={babyName} standard={growthStandard} ageCorrected={growthAgeCorrected} disableAnimation />
           )}
           {growth.chartData.length.points.length > 0 && (
-            <GrowthChartCard chartData={growth.chartData.length} title={chartTitle('length', growthStandard)} babyName={babyName} disableAnimation />
+            <GrowthChartCard chartData={growth.chartData.length} title={chartTitle('length', growthStandard)} babyName={babyName} standard={growthStandard} ageCorrected={growthAgeCorrected} disableAnimation />
           )}
           {growth.chartData.headCircumference.points.length > 0 && (
-            <GrowthChartCard chartData={growth.chartData.headCircumference} title={chartTitle('headCircumference', growthStandard)} babyName={babyName} disableAnimation />
+            <GrowthChartCard chartData={growth.chartData.headCircumference} title={chartTitle('headCircumference', growthStandard)} babyName={babyName} standard={growthStandard} ageCorrected={growthAgeCorrected} disableAnimation />
           )}
         </>
       ) : (
@@ -333,7 +312,7 @@ const GrowthSummarySection: React.FC<GrowthSummarySectionProps & { isPdfExport?:
 
           {/* Active chart */}
           {activeChartData.points.length > 0 && (
-            <GrowthChartCard chartData={activeChartData} title={chartTitle(activeChart, growthStandard)} babyName={babyName} />
+            <GrowthChartCard chartData={activeChartData} title={chartTitle(activeChart, growthStandard)} babyName={babyName} standard={growthStandard} ageCorrected={growthAgeCorrected} />
           )}
         </>
       )}

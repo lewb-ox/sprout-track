@@ -246,6 +246,7 @@ model Baby {
   firstName         String
   lastName          String
   birthDate         DateTime
+  gestationAtBirthDays Int? // Gestational age at birth in days (34w 3d = 241); null = not recorded
   gender            Gender?
   inactive          Boolean   @default(false)
   feedWarningTime   String    @default("03:00") // Default 3 hours
@@ -543,7 +544,7 @@ model Settings {
   photoQuotaMB        Int? // Per-family photo quota override in MB; null = use AppConfig default
   dateFormat          String   @default("MM/DD/YYYY") // "MM/DD/YYYY" | "DD/MM/YYYY" | "YYYY-MM-DD"
   timeFormat          String   @default("12h") // "12h" | "24h"
-  growthChartStandard String   @default("CDC") // "CDC" | "WHO" — growth chart standard for percentile calculations
+  growthChartStandard String   @default("CDC") // "CDC" | "WHO" | "UK_WHO" — growth chart standard for percentile calculations
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 

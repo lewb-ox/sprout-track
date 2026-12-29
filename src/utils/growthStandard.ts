@@ -10,7 +10,10 @@
 
 export const WHO_MAX_AGE_MONTHS = 24;
 
-export type GrowthStandard = 'CDC' | 'WHO';
+/** The WHO part of the UK-WHO charts ends at 4 years. */
+export const UK_WHO_MAX_AGE_MONTHS = 48;
+
+export type GrowthStandard = 'CDC' | 'WHO' | 'UK_WHO';
 
 export function calculateGrowthAgeMonths(
   birthDateInput: Date | string,
@@ -42,7 +45,7 @@ export function calculateGrowthAgeMonths(
 
 // Strict membership check for API validation. Storage/query values are uppercase.
 export function isValidGrowthStandard(value: unknown): value is GrowthStandard {
-  return value === 'CDC' || value === 'WHO';
+  return value === 'CDC' || value === 'WHO' || value === 'UK_WHO';
 }
 
 // Resolve the standard actually used, given the family's selection and a baby age.
@@ -52,5 +55,6 @@ export function effectiveGrowthStandard(
 ): GrowthStandard {
   const normalized = (selected || '').toUpperCase().trim();
   if (normalized === 'WHO' && babyAgeMonths <= WHO_MAX_AGE_MONTHS) return 'WHO';
+  if (normalized === 'UK_WHO' && babyAgeMonths <= UK_WHO_MAX_AGE_MONTHS) return 'UK_WHO';
   return 'CDC';
 }

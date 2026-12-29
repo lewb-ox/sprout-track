@@ -5,6 +5,7 @@ import { ApiResponse, getAuthenticatedUser } from '@/app/api/utils/auth';
 import { checkWritePermission } from '@/app/api/utils/writeProtection';
 import { Baby, Gender } from '@prisma/client';
 import { isValidFeedTimerTypes } from '@/src/utils/feedTimerConfig';
+import { isValidGestationDays } from '@/src/utils/gestation';
 
 const CreateBabySchema = z.object({
   familyId: z.string(),
@@ -12,6 +13,11 @@ const CreateBabySchema = z.object({
   lastName: z.string().min(1, 'Last name is required'),
   birthDate: z.string().datetime(),
   gender: z.nativeEnum(Gender),
+  gestationAtBirthDays: z
+    .number()
+    .nullable()
+    .optional()
+    .refine(isValidGestationDays, 'Invalid gestational age at birth'),
   feedWarningTime: z.string().regex(/^\d{2}:\d{2}$/, 'Invalid time format'),
   diaperWarningTime: z.string().regex(/^\d{2}:\d{2}$/, 'Invalid time format'),
   pumpWarningTime: z.string().regex(/^\d{2}:\d{2}$/, 'Invalid time format').optional().default('03:00'),

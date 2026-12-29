@@ -12,6 +12,7 @@ import {
   type GrowthReferenceRow,
   type GrowthReferenceSegment,
 } from '@/src/utils/growthReferences';
+import { createUkWhoSegments } from '@/src/utils/ukWhoGrowth';
 
 export interface GrowthReferenceDataResponse {
   standard: GrowthStandard;
@@ -42,11 +43,11 @@ async function handleGet(req: NextRequest, authContext: AuthResult) {
     const { searchParams } = new URL(req.url);
     const sex = searchParams.get('sex'); // 1 = Male, 2 = Female
     const measurementTypeParam = searchParams.get('type'); // weight, length, head_circumference
-    const standardParam = (searchParams.get('standard') || 'CDC').toUpperCase(); // CDC or WHO
+    const standardParam = (searchParams.get('standard') || 'CDC').toUpperCase(); // CDC, WHO or UK_WHO
 
     if (!isValidGrowthStandard(standardParam)) {
       return NextResponse.json<ApiResponse<null>>(
-        { success: false, error: 'standard must be CDC or WHO' },
+        { success: false, error: 'standard must be CDC, WHO or UK_WHO' },
         { status: 400 },
       );
     }
@@ -71,6 +72,18 @@ async function handleGet(req: NextRequest, authContext: AuthResult) {
 
     const standard = standardParam;
     const measurementType = measurementTypeParam;
+
+    // UK-WHO reference data ships with the code, so there is nothing to query.
+    if (standard === 'UK_WHO') {
+      return NextResponse.json<ApiResponse<GrowthReferenceDataResponse>>(
+        {
+          success: true,
+          data: { standard, measurementType, segments: createUkWhoSegments(measurementType, sexNum) },
+        },
+        { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } },
+      );
+    }
+
     const selectFields = {
       ageMonths: true,
       l: true,
