@@ -105,4 +105,30 @@ describe('timeline export route', () => {
     );
     expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
   });
+
+  it.each([
+    ['en-gb', '31/08/2026'],
+    ['en', '08/31/2026'],
+    ['pl', '08/31/2026'],
+  ])('writes the date in the expected order for %s', async (language, expected) => {
+    const request = new Request(exportRequest('csv').url.replace('language=pl', `language=${language}`));
+    const response = await GET(request as any);
+
+    expect(await response.text()).toContain(expected);
+  });
+
+  it('translates default sleep locations and leaves custom ones alone', async () => {
+    const nap = { babyId: 'baby-1', type: 'NAP', duration: 60, caretaker: null };
+    const startTime = new Date('2026-08-31T08:00:00.000Z');
+    mocks.prisma.sleepLog.findMany.mockResolvedValue([
+      { ...nap, id: 'sleep-1', startTime, endTime: startTime, location: 'Crib' },
+      { ...nap, id: 'sleep-2', startTime, endTime: startTime, location: 'Sofa at home' },
+    ]);
+
+    const request = exportRequest('csv');
+    const csv = await (await GET(request as any)).text();
+
+    expect(csv).toContain('Łóżeczko');
+    expect(csv).toContain('Sofa at home');
+  });
 });
