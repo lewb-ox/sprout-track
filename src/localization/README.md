@@ -55,6 +55,16 @@ Each file is a flat map of **translation key → translated string**. Translatio
 }
 ```
 
+### UK English (`en-gb.json`)
+
+`en-gb.json` is generated from `en.json`; do not edit it by hand. After `en.json` changes (including after merging upstream), run:
+
+```bash
+node scripts/generate-en-gb.js
+```
+
+Word swaps (`diaper` → `nappy`) and whole-string overrides live in that script. `tests/enGbTranslations.test.ts` fails if the file is out of date.
+
 ### Key Naming Conventions
 
 - Translation keys **match their English text exactly** (including capitalization and spacing).
