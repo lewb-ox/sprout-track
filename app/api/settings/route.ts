@@ -147,7 +147,7 @@ async function handlePut(req: NextRequest, authContext: AuthResult) {
         if (field === 'growthChartStandard') {
           if (!isValidGrowthStandard(body[field])) {
             return NextResponse.json<ApiResponse<null>>(
-              { success: false, error: 'growthChartStandard must be CDC or WHO' },
+              { success: false, error: 'growthChartStandard must be CDC, WHO or UK_WHO' },
               { status: 400 }
             );
           }

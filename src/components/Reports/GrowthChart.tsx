@@ -19,8 +19,9 @@ import { useLocalization } from '@/src/context/localization';
 import { useTimezone } from '@/app/context/timezone';
 import { formatDateLong } from '@/src/utils/dateFormat';
 import { toCdcWeightKg, fromCdcWeightKg, weightUnitLabel, formatChartValue } from '@/src/utils/weightUnits';
-import { effectiveGrowthStandard } from '@/src/utils/growthStandard';
+import { effectiveGrowthStandard, type GrowthStandard } from '@/src/utils/growthStandard';
 import { gestationInputsFromDays, growthAgeMonths } from '@/src/utils/gestation';
+import { percentileLinesFor } from '@/src/utils/ukWhoGrowth';
 import {
   buildGrowthReferenceChartPoints,
   resolveGrowthReference,
@@ -48,7 +49,7 @@ interface MeasurementData {
 interface Settings {
   defaultWeightUnit: string;
   defaultHeightUnit: string;
-  growthChartStandard: 'CDC' | 'WHO';
+  growthChartStandard: GrowthStandard;
 }
 
 type ChartDataPoint = GrowthReferenceChartPoint;
@@ -327,6 +328,7 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
     settings?.growthChartStandard,
     babyAgeMonthsForStandard,
   );
+  const percentileLines = percentileLinesFor(effectiveStandard);
 
   // Zoom state
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -371,6 +373,8 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
 
   // Fetch age-bounded growth reference segments when the metric or effective standard changes.
   useEffect(() => {
+    // A slow reply for the previous standard or metric must not replace a newer one.
+    let stale = false;
     const fetchGrowthReferences = async () => {
       if (!selectedBaby) return;
 
@@ -396,23 +400,28 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
 
         if (response.ok) {
           const data = await response.json();
+          if (stale) return;
           if (data.success) {
             setGrowthReferenceSegments(data.data?.segments || []);
           } else {
             setError(data.error || 'Failed to fetch growth reference data');
           }
-        } else {
+        } else if (!stale) {
           setError('Failed to fetch growth reference data');
         }
       } catch (err) {
+        if (stale) return;
         console.error('Error fetching growth reference data:', err);
         setError('Error fetching growth reference data');
       } finally {
-        setIsLoading(false);
+        if (!stale) setIsLoading(false);
       }
     };
 
     fetchGrowthReferences();
+    return () => {
+      stale = true;
+    };
   }, [selectedBaby, measurementType, effectiveStandard]);
 
   // Fetch baby measurements
@@ -465,8 +474,8 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
       .filter(m => mapMeasurementType(m.type) === measurementType)
       .map(m => {
         const birthDate = selectedBaby.birthDate!.toString();
-        const ageMonths = growthAgeMonths(birthDate, m.date, gestationDays);
-        const actualAgeMonths = growthAgeMonths(birthDate, m.date, null);
+        const ageMonths = growthAgeMonths(birthDate, m.date, gestationDays, effectiveStandard);
+        const actualAgeMonths = growthAgeMonths(birthDate, m.date, null, effectiveStandard);
 
         // Convert to reference units (kg/cm) for percentile calculation.
         const cdcValue = convertToCdcUnit(m.value, m.unit, measurementType);
@@ -570,20 +579,12 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
   const yAxis = useMemo(
     () => buildGrowthChartYAxis(
       chartData.flatMap(point => [
-        point.p3,
-        point.p5,
-        point.p10,
-        point.p25,
-        point.p50,
-        point.p75,
-        point.p90,
-        point.p95,
-        point.p97,
+        ...percentileLines.map(line => point[line.dataKey]),
         point.measurement,
       ]),
       unitLabel,
     ),
-    [chartData, unitLabel],
+    [chartData, percentileLines, unitLabel],
   );
 
   const latestMeasurement = measurementsWithPercentiles.at(-1);
@@ -830,66 +831,18 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
               )}
 
               {/* Percentile lines - using gradient from light to dark */}
-              <Line
-                type="monotone"
-                dataKey="p3"
-                name="3rd"
-                stroke="#94a3b8"
-                strokeWidth={1}
-                dot={false}
-                strokeDasharray="2 2"
-              />
-              <Line
-                type="monotone"
-                dataKey="p10"
-                name="10th"
-                stroke="#64748b"
-                strokeWidth={1}
-                dot={false}
-                strokeDasharray="4 2"
-              />
-              <Line
-                type="monotone"
-                dataKey="p25"
-                name="25th"
-                stroke="#475569"
-                strokeWidth={1.5}
-                dot={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="p50"
-                name="50th"
-                stroke="#14b8a6"
-                strokeWidth={2}
-                dot={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="p75"
-                name="75th"
-                stroke="#475569"
-                strokeWidth={1.5}
-                dot={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="p90"
-                name="90th"
-                stroke="#64748b"
-                strokeWidth={1}
-                dot={false}
-                strokeDasharray="4 2"
-              />
-              <Line
-                type="monotone"
-                dataKey="p97"
-                name="97th"
-                stroke="#94a3b8"
-                strokeWidth={1}
-                dot={false}
-                strokeDasharray="2 2"
-              />
+              {percentileLines.map(line => (
+                <Line
+                  key={line.dataKey}
+                  type="monotone"
+                  dataKey={line.dataKey}
+                  name={line.name}
+                  stroke={line.stroke}
+                  strokeWidth={line.width}
+                  strokeDasharray={line.dash}
+                  dot={false}
+                />
+              ))}
 
               {/* Baby's measurements */}
               <Line
@@ -940,7 +893,9 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
       {/* Legend info */}
       <div className={cn(growthChartStyles.legendInfo, "growth-chart-legend-info")}>
         <p className={cn(growthChartStyles.legendText, "growth-chart-legend-text")}>
-          {effectiveStandard === 'WHO' ? t('WHO Growth Chart for') : t('CDC Growth Chart for')} {t(selectedBaby.gender === 'MALE' ? 'Boys' : 'Girls')} {t('(Birth to')} {babyCurrentAgeMonths} {t('months)')}
+          {effectiveStandard === 'UK_WHO'
+            ? t('UK-WHO Growth Chart for')
+            : effectiveStandard === 'WHO' ? t('WHO Growth Chart for') : t('CDC Growth Chart for')} {t(selectedBaby.gender === 'MALE' ? 'Boys' : 'Girls')} {t('(Birth to')} {babyCurrentAgeMonths} {t('months)')}
         </p>
         <p className={cn(growthChartStyles.legendSubtext, "growth-chart-legend-subtext")}>
           {t('Percentile lines show how your baby compares to other children of the same age and sex. The 50th percentile represents the median.')}
@@ -950,6 +905,11 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
             {t('Ages are corrected for gestational age at birth ({weeks} weeks {days} days).')
               .replace('{weeks}', gestation.weeks)
               .replace('{days}', gestation.days)}
+          </p>
+        )}
+        {effectiveStandard === 'UK_WHO' && (
+          <p className={cn(growthChartStyles.legendSubtext, "growth-chart-legend-subtext")}>
+            {t('UK-WHO percentiles start at 2 weeks of age, or 2 weeks after the due date for babies born early.')}
           </p>
         )}
       </div>

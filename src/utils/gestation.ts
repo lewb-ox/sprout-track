@@ -7,12 +7,13 @@
  * every gestation, not only for babies born before 37 weeks.
  * https://growth.rcpch.ac.uk/clinician/date-age-calculations/
  */
-import { calculateGrowthAgeMonths } from './growthStandard';
+import { calculateGrowthAgeMonths, type GrowthStandard } from './growthStandard';
 
 export const TERM_GESTATION_DAYS = 40 * 7;
 export const MIN_GESTATION_WEEKS = 22;
 export const MAX_GESTATION_WEEKS = 44;
-const DAYS_PER_MONTH = 30.4375;
+/** Month length used by the WHO tables, which are published by day of age. */
+export const DAYS_PER_MONTH = 30.4375;
 
 const MIN_GESTATION_DAYS = MIN_GESTATION_WEEKS * 7;
 const MAX_GESTATION_DAYS = MAX_GESTATION_WEEKS * 7 + 6;
@@ -51,26 +52,29 @@ export function gestationCorrectionDays(gestationDays: number | null | undefined
  * Age in months to use on a growth chart. Can be negative: a preterm baby
  * measured before the due date has not reached corrected age zero yet.
  *
- * Without a recorded gestation, ages are exactly what
+ * Without a recorded gestation, CDC and WHO ages are exactly what
  * calculateGrowthAgeMonths returns.
  */
 export function growthAgeMonths(
   birthDateInput: Date | string,
   targetDateInput: Date | string,
   gestationDays: number | null | undefined,
+  standard?: GrowthStandard,
 ): number {
   const birth = new Date(birthDateInput);
   const target = new Date(targetDateInput);
   if (Number.isNaN(birth.getTime()) || Number.isNaN(target.getTime())) return 0;
 
   const correctionDays = gestationCorrectionDays(gestationDays);
-  if (correctionDays === 0) return calculateGrowthAgeMonths(birth, target);
+  if (correctionDays === 0 && standard !== 'UK_WHO') {
+    return calculateGrowthAgeMonths(birth, target);
+  }
 
   // Birth dates are saved as local midnight, so a date saved during summer time
   // is an hour off one saved in winter. The spare hour keeps whole days whole.
   const elapsedDays = Math.floor((target.getTime() - birth.getTime() + HOUR_MS) / DAY_MS);
   const correctedDays = Math.max(0, elapsedDays) - correctionDays;
-  if (correctedDays < 0) return correctedDays / DAYS_PER_MONTH;
+  if (standard === 'UK_WHO' || correctedDays < 0) return correctedDays / DAYS_PER_MONTH;
 
   return calculateGrowthAgeMonths(new Date(birth.getTime() + correctionDays * DAY_MS), target);
 }

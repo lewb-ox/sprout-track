@@ -7,6 +7,7 @@ import { toCdcWeightKg, fromCdcWeightKg } from '@/src/utils/weightUnits';
 import { isDirtyDiaper } from '@/src/utils/diaperStats';
 import { effectiveGrowthStandard } from '@/src/utils/growthStandard';
 import { growthAgeMonths } from '@/src/utils/gestation';
+import { createUkWhoSegments } from '@/src/utils/ukWhoGrowth';
 import {
   buildGrowthReferenceChartPoints,
   createGrowthReferenceSegments,
@@ -276,7 +277,11 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
   let headReferenceSegments: GrowthReferenceSegment[] = [];
 
   if (sex) {
-    if (growthStandard === 'WHO') {
+    if (growthStandard === 'UK_WHO') {
+      weightReferenceSegments = createUkWhoSegments('weight', sex);
+      lengthReferenceSegments = createUkWhoSegments('length', sex);
+      headReferenceSegments = createUkWhoSegments('head_circumference', sex);
+    } else if (growthStandard === 'WHO') {
       const [weightRows, lengthRows, headRows] = await Promise.all([
         prisma.whoWeightForAge.findMany({ where: growthWhere, ...growthOrder }),
         prisma.whoLengthForAge.findMany({ where: growthWhere, ...growthOrder }),
@@ -333,7 +338,7 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
   ): GrowthMetric | null {
     if (!measurement) return null;
     const measDate = new Date(measurement.date);
-    const babyAgeMonths = growthAgeMonths(birthDate, measDate, gestationDays);
+    const babyAgeMonths = growthAgeMonths(birthDate, measDate, gestationDays, growthStandard);
 
     let percentile: number | null = null;
     if (sex) {
@@ -445,7 +450,7 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
       const measurementDate = new Date(measurement.date);
       if (measurementDate > endOfMonth) return [];
 
-      const measurementAgeMonths = growthAgeMonths(birthDate, measurementDate, gestationDays);
+      const measurementAgeMonths = growthAgeMonths(birthDate, measurementDate, gestationDays, growthStandard);
       const referenceValue = toCdcUnit(
         measurement.value,
         measurement.unit,
@@ -503,6 +508,12 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
       p75: point.p75,
       p90: point.p90,
       p97: point.p97,
+      p0_4: point.p0_4,
+      p2: point.p2,
+      p9: point.p9,
+      p91: point.p91,
+      p98: point.p98,
+      p99_6: point.p99_6,
       measurement: point.measurement,
       measurementDate: point.measurementDate,
       percentile: point.percentile,
