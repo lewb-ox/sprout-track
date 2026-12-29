@@ -95,6 +95,7 @@ export interface BabyData {
   firstName: string;
   lastName: string;
   birthDate: string;
+  gestationAtBirthDays?: number | null;
   gender?: string;
   inactive: boolean;
   feedWarningTime: string;

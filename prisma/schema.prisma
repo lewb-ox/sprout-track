@@ -246,6 +246,7 @@ model Baby {
   firstName         String
   lastName          String
   birthDate         DateTime
+  gestationAtBirthDays Int? // Gestational age at birth in days (34w 3d = 241); null = not recorded
   gender            Gender?
   inactive          Boolean   @default(false)
   feedWarningTime   String    @default("03:00") // Default 3 hours

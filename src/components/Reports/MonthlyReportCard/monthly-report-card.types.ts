@@ -27,6 +27,7 @@ export interface SectionProps {
 export interface GrowthSummarySectionProps extends SectionProps {
   growth: MonthlyReport['growth'];
   growthStandard: 'CDC' | 'WHO';
+  growthAgeCorrected: boolean;
   babyName: string;
   isPdfExport?: boolean;
 }

@@ -90,6 +90,7 @@ export interface BabyCreate {
   firstName: string;
   lastName: string;
   birthDate: string;
+  gestationAtBirthDays?: number | null;
   gender?: Gender;
   inactive?: boolean;
   feedWarningTime?: string;
@@ -687,6 +688,8 @@ export interface MonthlyReport {
     isCurrentMonth: boolean;
   };
   growthStandard: 'CDC' | 'WHO';
+  /** Growth ages are corrected for gestational age at birth. */
+  growthAgeCorrected: boolean;
   growth: {
     weight: GrowthMetric | null;
     length: GrowthMetric | null;
