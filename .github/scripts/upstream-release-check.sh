@@ -67,6 +67,11 @@ else
     say "The merge of Sprout Track $release failed for a reason other than a clash. See the log."
     exit 1
   fi
+  en_gb_note=
+  if grep -qxF "$EN_GB" <<< "$clashes"; then
+    en_gb_note="
+**UK English:** Sprout Track now has its own \`en-gb.json\`. Decide whether to keep its version or this fork's before running the generator, because the generator overwrites that file."
+  fi
   # Offer the untouched release, so that GitHub shows the clash and blocks merging.
   git reset --quiet --hard "$commit"
   title="Sprout Track $release clashes with this fork"
@@ -80,6 +85,7 @@ Files that clash:
 $(sed 's/^/- `/; s/$/`/' <<< "$clashes")
 
 **To fix:** merge \`main\` into this branch, resolve these files, run \`node scripts/generate-en-gb.js\`, and push. The tests and image check run after that.
+$en_gb_note
 BODY
 fi
 
