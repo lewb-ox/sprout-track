@@ -142,3 +142,26 @@ describe('ensure-env-defaults.js TZ precedence (issue #283)', () => {
     expect(parse(run()).TZ).toBe('Asia/Tokyo');
   });
 });
+
+// The image seeds the env file with ENABLE_NOTIFICATIONS=true, which used to
+// override a compose-provided "false" and start cron anyway.
+describe('ensure-env-defaults.js ENABLE_NOTIFICATIONS precedence', () => {
+  it('replaces the seeded value with a runtime "false"', () => {
+    writeFileSync(envPath(), 'ENABLE_NOTIFICATIONS=true\n');
+    const vars = parse(run({ ENABLE_NOTIFICATIONS: 'false' }));
+    expect(vars.ENABLE_NOTIFICATIONS).toBe('false');
+    expect(vars.NOTIFICATION_CRON_SECRET).toBeUndefined();
+  });
+
+  it('turns notifications back on and creates the cron secret', () => {
+    writeFileSync(envPath(), 'ENABLE_NOTIFICATIONS=false\n');
+    const vars = parse(run({ ENABLE_NOTIFICATIONS: 'true' }));
+    expect(vars.ENABLE_NOTIFICATIONS).toBe('true');
+    expect(vars.NOTIFICATION_CRON_SECRET).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('keeps the persisted value when no runtime value is provided', () => {
+    writeFileSync(envPath(), 'ENABLE_NOTIFICATIONS=false\n');
+    expect(parse(run()).ENABLE_NOTIFICATIONS).toBe('false');
+  });
+});

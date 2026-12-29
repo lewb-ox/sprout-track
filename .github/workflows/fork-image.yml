@@ -62,20 +62,39 @@ jobs:
           cache-from: type=gha,scope=fork-image
           cache-to: type=gha,mode=max,scope=fork-image
 
-      - name: Check that a fresh container starts
+      # Starts it twice from empty volumes: with the image's defaults, and from the
+      # test compose file, which turns notifications off.
+      - name: Check that fresh containers start
         run: |
           docker run -d --name candidate -p 3000:3000 sprout-track:candidate
-          for _ in $(seq 60); do
-            if curl -fsSL -o /dev/null http://localhost:3000 2>/dev/null; then
-              started=yes
-              break
-            fi
-            sleep 3
-          done
-          docker logs candidate
-          test "${started:-no}" = yes
-          # The startup script carries on after a failed migration, so check separately.
-          docker exec candidate npx prisma migrate status
+          docker tag sprout-track:candidate ghcr.io/lewb-ox/sprout-track:latest
+          docker compose -f docker-compose.fork-test.yml up -d --pull never
+
+          check() {
+            local name=$1 port=$2 started=no
+            for _ in $(seq 60); do
+              if curl -fsSL -o /dev/null "http://localhost:$port" 2>/dev/null; then
+                started=yes
+                break
+              fi
+              sleep 3
+            done
+            echo "::group::$name log"
+            docker logs "$name" 2>&1
+            echo "::endgroup::"
+            test "$started" = yes
+            # The startup script carries on after a failed migration, so check separately.
+            docker exec "$name" npx prisma migrate status
+          }
+          check candidate 3000
+          check sprout-track-test 3097
+
+          docker exec candidate pgrep crond
+          docker exec sprout-track-test grep -x 'ENABLE_NOTIFICATIONS=false' /app/env/.env
+          if docker exec sprout-track-test pgrep crond; then
+            echo "::error::Notifications are off in the test container, but cron is running."
+            exit 1
+          fi
 
       - name: Publish
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
