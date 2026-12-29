@@ -304,7 +304,7 @@ const CustomTooltip = ({ active, payload, label, settings, measurementType, t }:
 
 const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
   const { t } = useLocalization();
-  const { dateFormat } = useTimezone();
+  const { dateFormat, userTimezone } = useTimezone();
   const { selectedBaby } = useBaby();
   const chartContainerRef = useRef<HTMLDivElement>(null);
 
@@ -321,8 +321,8 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
   // Use fractional growth age for the WHO -> CDC boundary; 24.01 months is CDC.
   const babyAgeMonthsForStandard = useMemo((): number => {
     if (!selectedBaby?.birthDate) return 0;
-    return growthAgeMonths(selectedBaby.birthDate.toString(), new Date(), gestationDays);
-  }, [selectedBaby, gestationDays]);
+    return growthAgeMonths(selectedBaby.birthDate.toString(), new Date(), gestationDays, userTimezone);
+  }, [selectedBaby, gestationDays, userTimezone]);
 
   const effectiveStandard = effectiveGrowthStandard(
     settings?.growthChartStandard,
@@ -474,8 +474,8 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
       .filter(m => mapMeasurementType(m.type) === measurementType)
       .map(m => {
         const birthDate = selectedBaby.birthDate!.toString();
-        const ageMonths = growthAgeMonths(birthDate, m.date, gestationDays, effectiveStandard);
-        const actualAgeMonths = growthAgeMonths(birthDate, m.date, null, effectiveStandard);
+        const ageMonths = growthAgeMonths(birthDate, m.date, gestationDays, userTimezone, effectiveStandard);
+        const actualAgeMonths = growthAgeMonths(birthDate, m.date, null, userTimezone, effectiveStandard);
 
         // Convert to reference units (kg/cm) for percentile calculation.
         const cdcValue = convertToCdcUnit(m.value, m.unit, measurementType);
@@ -526,6 +526,7 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ className }) => {
     settings,
     effectiveStandard,
     gestationDays,
+    userTimezone,
   ]);
 
   // Calculate baby's current age in months. Do not clamp to the infant reference range.

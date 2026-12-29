@@ -32,29 +32,29 @@ describe('growthAgeMonths by standard', () => {
   it('leaves CDC and WHO ages untouched when gestation is not recorded', () => {
     const target = '2025-08-20T00:00:00.000Z';
     for (const standard of ['CDC', 'WHO'] as const) {
-      expect(growthAgeMonths(birth, target, null, standard)).toBe(calculateGrowthAgeMonths(birth, target));
+      expect(growthAgeMonths(birth, target, null, 'Europe/London', standard)).toBe(calculateGrowthAgeMonths(birth, target));
     }
   });
 
   it('counts from the due date when gestation is recorded', () => {
     // 34+3 is 39 days early: 200 days old is 161 days corrected.
     const target = '2025-08-22T00:00:00.000Z';
-    expect(weeksAndDays(growthAgeMonths(birth, target, null, 'UK_WHO'))).toBe('28+4');
-    expect(weeksAndDays(growthAgeMonths(birth, target, 241, 'UK_WHO'))).toBe('23+0');
-    expect(growthAgeMonths(birth, target, 241, 'WHO'))
+    expect(weeksAndDays(growthAgeMonths(birth, target, null, 'Europe/London', 'UK_WHO'))).toBe('28+4');
+    expect(weeksAndDays(growthAgeMonths(birth, target, 241, 'Europe/London', 'UK_WHO'))).toBe('23+0');
+    expect(growthAgeMonths(birth, target, 241, 'Europe/London', 'WHO'))
       .toBe(calculateGrowthAgeMonths('2025-03-14T00:00:00.000Z', target));
   });
 
   it('is negative before the due date for every standard', () => {
     for (const standard of ['CDC', 'WHO', 'UK_WHO'] as const) {
-      expect(growthAgeMonths(birth, birth, 241, standard)).toBeCloseTo(-39 / 30.4375, 10);
+      expect(growthAgeMonths(birth, birth, 241, 'Europe/London', standard)).toBeCloseTo(-39 / 30.4375, 10);
     }
   });
 
   it('adds days for a baby born after 40 weeks, and keeps correcting past 2 years', () => {
     const at3Years = '2028-02-03T00:00:00.000Z'; // 1095 days
-    expect(growthAgeMonths(birth, at3Years, 287, 'UK_WHO') * 30.4375).toBeCloseTo(1102, 6);
-    expect(growthAgeMonths(birth, at3Years, 241, 'UK_WHO') * 30.4375).toBeCloseTo(1056, 6);
+    expect(growthAgeMonths(birth, at3Years, 287, 'Europe/London', 'UK_WHO') * 30.4375).toBeCloseTo(1102, 6);
+    expect(growthAgeMonths(birth, at3Years, 241, 'Europe/London', 'UK_WHO') * 30.4375).toBeCloseTo(1056, 6);
   });
 
   it('counts whole days across a clock change', () => {
@@ -62,8 +62,19 @@ describe('growthAgeMonths by standard', () => {
     const summer = '2025-06-09T23:00:00.000Z'; // 10 June
     const winter = '2025-12-10T00:00:00.000Z';
     const nextSummer = '2026-06-09T23:00:00.000Z';
-    expect(growthAgeMonths(summer, winter, null, 'UK_WHO') * 30.4375).toBeCloseTo(183, 6);
-    expect(growthAgeMonths(winter, nextSummer, null, 'UK_WHO') * 30.4375).toBeCloseTo(182, 6);
+    expect(growthAgeMonths(summer, winter, null, 'Europe/London', 'UK_WHO') * 30.4375).toBeCloseTo(183, 6);
+    expect(growthAgeMonths(winter, nextSummer, null, 'Europe/London', 'UK_WHO') * 30.4375).toBeCloseTo(182, 6);
+  });
+
+  it('keeps a measurement taken after 23:00 on its own day', () => {
+    const age = (target: string) => growthAgeMonths(birth, target, null, 'Europe/London', 'UK_WHO');
+    // Day 13 is too early for a percentile, however late in the evening it is.
+    expect(age('2025-02-16T23:30:00.000Z') * 30.4375).toBeCloseTo(13, 6);
+    expect(resolve('weight', 1, age('2025-02-16T23:30:00.000Z'))).toBeNull();
+    expect(resolve('weight', 1, age('2025-02-17T00:00:00.000Z'))).not.toBeNull();
+    // Day 730 still uses length; height starts the next day.
+    expect(resolve('length', 1, age('2027-02-03T23:30:00.000Z'))?.segment.id).toBe('uk-who-length');
+    expect(resolve('length', 1, age('2027-02-04T00:00:00.000Z'))?.segment.id).toBe('uk-who-height');
   });
 });
 
