@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '../../../../db';
 import { ApiResponse, MonthlyReport, GrowthMetric, GrowthChartData, GrowthChartPoint } from '../../../../types';
 import { withAuthContext, AuthResult } from '../../../../utils/auth';
-import { formatForResponse } from '../../../../utils/timezone';
+import { formatForResponse, getSystemTimezone } from '../../../../utils/timezone';
 import { toCdcWeightKg, fromCdcWeightKg } from '@/src/utils/weightUnits';
 import { isDirtyDiaper } from '@/src/utils/diaperStats';
-import { calculateGrowthAgeMonths, effectiveGrowthStandard } from '@/src/utils/growthStandard';
+import { effectiveGrowthStandard } from '@/src/utils/growthStandard';
+import { growthAgeMonths, isValidTimeZone } from '@/src/utils/gestation';
+import { createUkWhoSegments } from '@/src/utils/ukWhoGrowth';
 import {
   buildGrowthReferenceChartPoints,
   createGrowthReferenceSegments,
@@ -226,7 +228,17 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
   // CDC tables store data in kg (weight) and cm (length/head).
   // User measurements may be in lb/oz/in. We must convert to reference units for percentile calc.
   const sex = baby.gender === 'MALE' ? 1 : baby.gender === 'FEMALE' ? 2 : null;
-  const maxAgeMonths = Math.ceil(calculateGrowthAgeMonths(birthDate, endOfMonth));
+  // Growth ages are corrected when gestational age at birth is recorded.
+  const gestationDays = baby.gestationAtBirthDays;
+  // Dates are read in the viewer's time zone, so a late-evening entry keeps its own day.
+  const requestedTimeZone = new URL(req.url).searchParams.get('timezone');
+  const systemTimeZone = getSystemTimezone();
+  const timeZone = isValidTimeZone(requestedTimeZone)
+    ? requestedTimeZone
+    : isValidTimeZone(systemTimeZone) ? systemTimeZone : 'UTC';
+  // Midday, so that a past month ends on its last day in every time zone.
+  const lastDayOfMonth = isCurrentMonth ? now : new Date(Date.UTC(year, month, 0, 12));
+  const maxAgeMonths = Math.ceil(growthAgeMonths(birthDate, lastDayOfMonth, gestationDays, timeZone));
 
   // Fetch family settings for display units and the selected growth standard
   const familySettings = await prisma.settings.findFirst({
@@ -238,7 +250,7 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
 
   // Choose the standard for the whole report from the baby's age at the end of the
   // report month; WHO past 24 months automatically falls back to CDC.
-  const reportAgeMonths = calculateGrowthAgeMonths(birthDate, endOfMonth);
+  const reportAgeMonths = growthAgeMonths(birthDate, lastDayOfMonth, gestationDays, timeZone);
   const growthStandard = effectiveGrowthStandard(
     familySettings?.growthChartStandard,
     reportAgeMonths,
@@ -273,7 +285,11 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
   let headReferenceSegments: GrowthReferenceSegment[] = [];
 
   if (sex) {
-    if (growthStandard === 'WHO') {
+    if (growthStandard === 'UK_WHO') {
+      weightReferenceSegments = createUkWhoSegments('weight', sex);
+      lengthReferenceSegments = createUkWhoSegments('length', sex);
+      headReferenceSegments = createUkWhoSegments('head_circumference', sex);
+    } else if (growthStandard === 'WHO') {
       const [weightRows, lengthRows, headRows] = await Promise.all([
         prisma.whoWeightForAge.findMany({ where: growthWhere, ...growthOrder }),
         prisma.whoLengthForAge.findMany({ where: growthWhere, ...growthOrder }),
@@ -330,7 +346,7 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
   ): GrowthMetric | null {
     if (!measurement) return null;
     const measDate = new Date(measurement.date);
-    const babyAgeMonths = calculateGrowthAgeMonths(birthDate, measDate);
+    const babyAgeMonths = growthAgeMonths(birthDate, measDate, gestationDays, timeZone, growthStandard);
 
     let percentile: number | null = null;
     if (sex) {
@@ -442,7 +458,7 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
       const measurementDate = new Date(measurement.date);
       if (measurementDate > endOfMonth) return [];
 
-      const measurementAgeMonths = calculateGrowthAgeMonths(birthDate, measurementDate);
+      const measurementAgeMonths = growthAgeMonths(birthDate, measurementDate, gestationDays, timeZone, growthStandard);
       const referenceValue = toCdcUnit(
         measurement.value,
         measurement.unit,
@@ -500,6 +516,12 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
       p75: point.p75,
       p90: point.p90,
       p97: point.p97,
+      p0_4: point.p0_4,
+      p2: point.p2,
+      p9: point.p9,
+      p91: point.p91,
+      p98: point.p98,
+      p99_6: point.p99_6,
       measurement: point.measurement,
       measurementDate: point.measurementDate,
       percentile: point.percentile,
@@ -759,6 +781,7 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
       isCurrentMonth,
     },
     growthStandard,
+    growthAgeCorrected: gestationDays !== null,
     growth: {
       weight: weightMetric,
       length: lengthMetric,

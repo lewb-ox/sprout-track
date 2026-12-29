@@ -90,6 +90,7 @@ export interface BabyCreate {
   firstName: string;
   lastName: string;
   birthDate: string;
+  gestationAtBirthDays?: number | null;
   gender?: Gender;
   inactive?: boolean;
   feedWarningTime?: string;
@@ -686,7 +687,9 @@ export interface MonthlyReport {
     daysTracked: number;
     isCurrentMonth: boolean;
   };
-  growthStandard: 'CDC' | 'WHO';
+  growthStandard: 'CDC' | 'WHO' | 'UK_WHO';
+  /** Growth ages are corrected for gestational age at birth. */
+  growthAgeCorrected: boolean;
   growth: {
     weight: GrowthMetric | null;
     length: GrowthMetric | null;
@@ -803,6 +806,13 @@ export interface GrowthChartPoint {
   p75?: number;
   p90?: number;
   p97?: number;
+  // UK-WHO centile lines
+  p0_4?: number;
+  p2?: number;
+  p9?: number;
+  p91?: number;
+  p98?: number;
+  p99_6?: number;
   measurement?: number;
   measurementDate?: string;
   percentile?: number;

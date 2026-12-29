@@ -70,6 +70,7 @@ The subject of all activity tracking.
 |-------|---------|
 | `firstName`, `lastName` | Name |
 | `birthDate` | Used for age calculations and growth charts |
+| `gestationAtBirthDays` | Gestational age at birth in total days (34w 3d = 241), or null. Growth ages are counted from the due date when set |
 | `gender` | `MALE` or `FEMALE` (optional) |
 | `inactive` | Soft-disable (graduated/grown) |
 | `feedWarningTime` | Timer threshold for feed alerts (default "03:00") |

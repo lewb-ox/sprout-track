@@ -169,7 +169,7 @@ export default function UserSettingsTab({
           <Label className="form-label" htmlFor={`${idPrefix}-growth-standard`}>{t('Standard')}</Label>
           <Select
             value={settings?.growthChartStandard || 'CDC'}
-            onValueChange={(value: 'CDC' | 'WHO') => onSettingsChange({ growthChartStandard: value })}
+            onValueChange={(value: 'CDC' | 'WHO' | 'UK_WHO') => onSettingsChange({ growthChartStandard: value })}
             disabled={loading}
           >
             <SelectTrigger id={`${idPrefix}-growth-standard`}>
@@ -181,6 +181,9 @@ export default function UserSettingsTab({
               </SelectItem>
               <SelectItem value="WHO">
                 WHO — {t('0–24 months')}
+              </SelectItem>
+              <SelectItem value="UK_WHO">
+                UK-WHO — {t('2 weeks to 4 years')}
               </SelectItem>
             </SelectContent>
           </Select>

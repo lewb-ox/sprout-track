@@ -20,6 +20,13 @@ export interface GrowthReferenceRow {
   p90: number;
   p95: number;
   p97: number;
+  // UK-WHO centile lines; absent from CDC and WHO rows.
+  p0_4?: number;
+  p2?: number;
+  p9?: number;
+  p91?: number;
+  p98?: number;
+  p99_6?: number;
 }
 
 /**
@@ -66,6 +73,13 @@ export interface GrowthReferenceChartPoint {
   p90?: number;
   p95?: number;
   p97?: number;
+  // UK-WHO centile lines; absent from CDC and WHO rows.
+  p0_4?: number;
+  p2?: number;
+  p9?: number;
+  p91?: number;
+  p98?: number;
+  p99_6?: number;
   measurement?: number;
   measurementDate?: string;
   percentile?: number;
@@ -87,6 +101,8 @@ const INTERPOLATED_FIELDS = [
   'p95',
   'p97',
 ] as const satisfies readonly (keyof GrowthReferenceRow)[];
+
+const UK_CENTILE_FIELDS = ['p0_4', 'p2', 'p9', 'p91', 'p98', 'p99_6'] as const;
 
 function hasFiniteValues(row: GrowthReferenceRow): boolean {
   return (
@@ -241,6 +257,11 @@ export function interpolateGrowthReferenceRow(
   for (const field of INTERPOLATED_FIELDS) {
     interpolated[field] = lower[field] + ratio * (upper[field] - lower[field]);
   }
+  for (const field of UK_CENTILE_FIELDS) {
+    const from = lower[field];
+    const to = upper[field];
+    if (from !== undefined && to !== undefined) interpolated[field] = from + ratio * (to - from);
+  }
 
   return interpolated;
 }
@@ -267,7 +288,7 @@ function referenceRowToChartPoint(
   row: GrowthReferenceRow,
   convertReferenceValue: (value: number) => number,
 ): GrowthReferenceChartPoint {
-  return {
+  const point: GrowthReferenceChartPoint = {
     ageMonths: row.ageMonths,
     p3: convertReferenceValue(row.p3),
     p5: convertReferenceValue(row.p5),
@@ -279,6 +300,11 @@ function referenceRowToChartPoint(
     p95: convertReferenceValue(row.p95),
     p97: convertReferenceValue(row.p97),
   };
+  for (const field of UK_CENTILE_FIELDS) {
+    const value = row[field];
+    if (value !== undefined) point[field] = convertReferenceValue(value);
+  }
+  return point;
 }
 
 /**
