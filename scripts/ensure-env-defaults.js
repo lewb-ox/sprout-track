@@ -106,6 +106,7 @@ const ENV_DEFAULTS = [
     key: 'ENABLE_NOTIFICATIONS',
     dockerDefault: 'true',
     localDefault: 'true',
+    runtimeEnvWins: true,
     comment: 'Enable push notification infrastructure'
   },
   {

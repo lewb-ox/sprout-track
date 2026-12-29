@@ -1,0 +1,40 @@
+name: Upstream release check
+
+# Fork only. Once a week, looks for a new Sprout Track release and opens a pull
+# request that merges it. Nothing reaches main until that pull request is merged.
+#
+# Needs: Settings > Actions > General > Workflow permissions >
+# "Allow GitHub Actions to create and approve pull requests".
+
+on:
+  schedule:
+    - cron: '17 7 * * 1' # Mondays, 07:17 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: upstream-release-check
+
+jobs:
+  check:
+    # Always work from main, even if started by hand from another branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      # GitHub switches off schedules in public repositories after 60 quiet days.
+      # Re-enabling the workflow each week is meant to stop that.
+      - name: Keep the schedule active
+        continue-on-error: true
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/upstream-release-check.yml/enable"
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - run: bash .github/scripts/upstream-release-check.sh

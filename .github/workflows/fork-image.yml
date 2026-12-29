@@ -1,0 +1,111 @@
+name: Fork image
+
+# Fork only. Tests every pull request into main, checks that its Docker image
+# starts, and publishes the image to GitHub Container Registry when main changes.
+# Upstream's own docker-image.yml publishes to Docker Hub and is left alone.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: fork-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run prisma:generate
+      - run: npm run prisma:generate:log
+      - run: npm test
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: sprout-track:candidate
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=fork-image
+          cache-to: type=gha,mode=max,scope=fork-image
+
+      # Starts it twice from empty volumes: with the image's defaults, and from the
+      # test compose file, which turns notifications off.
+      - name: Check that fresh containers start
+        run: |
+          docker run -d --name candidate -p 3000:3000 sprout-track:candidate
+          docker tag sprout-track:candidate ghcr.io/lewb-ox/sprout-track:latest
+          docker compose -f docker-compose.fork-test.yml up -d --pull never
+
+          check() {
+            local name=$1 port=$2 started=no
+            for _ in $(seq 60); do
+              if curl -fsSL -o /dev/null "http://localhost:$port" 2>/dev/null; then
+                started=yes
+                break
+              fi
+              sleep 3
+            done
+            echo "::group::$name log"
+            docker logs "$name" 2>&1
+            echo "::endgroup::"
+            test "$started" = yes
+            # The startup script carries on after a failed migration, so check separately.
+            docker exec "$name" npx prisma migrate status
+          }
+          check candidate 3000
+          check sprout-track-test 3097
+
+          docker exec candidate pgrep crond
+          docker exec sprout-track-test grep -x 'ENABLE_NOTIFICATIONS=false' /app/env/.env
+          if docker exec sprout-track-test pgrep crond; then
+            echo "::error::Notifications are off in the test container, but cron is running."
+            exit 1
+          fi
+
+      - name: Publish
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # A dated tag stays put, so there is always an earlier image to go back to.
+          dated="$(date -u +%Y-%m-%d)-${GITHUB_SHA::7}"
+          for tag in "$dated" latest; do
+            docker tag sprout-track:candidate "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
+          echo "Published \`$IMAGE:latest\` and \`$IMAGE:$dated\`" >> "$GITHUB_STEP_SUMMARY"

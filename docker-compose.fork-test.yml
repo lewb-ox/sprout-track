@@ -1,0 +1,43 @@
+# Test copy of this fork, to run beside a live Sprout Track container.
+#
+# It has its own container name, port and volumes, so it starts empty and can't
+# see the live data. Paste it into Dockhand as a new stack, or run:
+#   docker compose -f docker-compose.fork-test.yml up -d
+#
+# Open it in a private browser window. Browsers share cookies between ports on
+# the same address, so signing in here could sign you out of the live app.
+#
+# Use made-up data. To remove the test copy and its data:
+#   docker compose -f docker-compose.fork-test.yml down -v
+
+name: sprout-track-test
+
+services:
+  app:
+    image: ghcr.io/lewb-ox/sprout-track:latest
+    pull_policy: always
+    container_name: sprout-track-test
+    restart: unless-stopped
+    ports:
+      - "3097:3000"
+    volumes:
+      - db-data:/db
+      - env-data:/app/env
+      - files:/app/Files
+    environment:
+      - DATABASE_PROVIDER=sqlite
+      - ENABLE_NOTIFICATIONS=false
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  db-data:
+    name: sprout-track-test-db
+  env-data:
+    name: sprout-track-test-env
+  files:
+    name: sprout-track-test-files
