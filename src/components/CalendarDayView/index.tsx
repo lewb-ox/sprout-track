@@ -43,7 +43,7 @@ export const CalendarDayView: React.FC<CalendarDayViewProps> = ({
   isOpen,
 }) => {
   const { showToast } = useToast();
-  const { t, language } = useLocalization();
+  const { t } = useLocalization();
   
   // State for event form
   const [showEventForm, setShowEventForm] = useState(false);
@@ -91,13 +91,13 @@ export const CalendarDayView: React.FC<CalendarDayViewProps> = ({
   
   // Format date for display
   const formattedDate = useMemo(() => {
-    return date.toLocaleDateString(language, {
+    return date.toLocaleDateString('en-US', {
       weekday: 'long',
       month: 'long',
       day: 'numeric',
       year: 'numeric'
     });
-  }, [date, language]);
+  }, [date]);
   
   // Group events by time of day
   const groupedEvents = useMemo(() => {

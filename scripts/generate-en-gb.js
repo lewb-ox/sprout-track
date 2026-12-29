@@ -37,8 +37,8 @@ const RULES = [
   ['stroller', 'pushchair'],
   ['mommy', 'mummy'],
   ['mom', 'mum'],
-  ['pediatricians', 'health visitors'],
-  ['pediatrician', 'health visitor'],
+  ['pediatricians', 'paediatricians'],
+  ['pediatrician', 'paediatrician'],
 
   // Spelling
   ['colors', 'colours'],
@@ -70,9 +70,9 @@ const OVERRIDES = {
   'Nursing Session': 'Breastfeeding Session',
   'Timers for naps, nursing, and pumping sessions':
     'Timers for naps, breastfeeding, and pumping sessions',
-  'Pediatrician, grandma, sitter…': 'Health visitor, grandma, babysitter…',
+  'Pediatrician, grandma, sitter…': 'Paediatrician, grandma, babysitter…',
   'The pediatrician, grandma, the sitter — the numbers you dig for at 2 am.':
-    'The health visitor, grandma, the babysitter — the numbers you dig for at 2 am.',
+    'The paediatrician, grandma, the babysitter — the numbers you dig for at 2 am.',
   'Cheaper than one canister of formula.': 'Cheaper than one tin of formula.',
 };
 

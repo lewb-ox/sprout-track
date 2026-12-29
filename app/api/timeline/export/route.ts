@@ -192,7 +192,7 @@ function getDetails(activity: any, type: string, translations: Record<string, st
   const parts: string[] = [];
   switch (type) {
     case 'sleep':
-      if (activity.location) parts.push(`${t('Location', translations)}: ${t(activity.location, translations)}`);
+      if (activity.location) parts.push(`${t('Location', translations)}: ${activity.location}`);
       if (activity.quality) parts.push(`${t('Quality', translations)}: ${t(activity.quality, translations)}`);
       break;
     case 'feed':
@@ -244,11 +244,11 @@ function getNotes(activity: any, type: string): string {
 }
 
 // Format a date string into separate date and time parts
-function formatDateParts(dateStr: string, timezone: string, locale: string): { date: string; time: string } {
+function formatDateParts(dateStr: string, timezone: string): { date: string; time: string } {
   if (!dateStr) return { date: '', time: '' };
   try {
     const d = new Date(dateStr);
-    const formatted = d.toLocaleString(locale, {
+    const formatted = d.toLocaleString('en-US', {
       timeZone: timezone,
       year: 'numeric',
       month: '2-digit',
@@ -257,7 +257,7 @@ function formatDateParts(dateStr: string, timezone: string, locale: string): { d
       minute: '2-digit',
       hour12: true,
     });
-    // Split "MM/DD/YYYY, HH:MM AM/PM" (en-US) or "DD/MM/YYYY, HH:MM am/pm" (en-GB)
+    // Split "MM/DD/YYYY, HH:MM AM/PM"
     const [datePart, timePart] = formatted.split(', ');
     return { date: datePart || '', time: timePart || '' };
   } catch {
@@ -265,11 +265,11 @@ function formatDateParts(dateStr: string, timezone: string, locale: string): { d
   }
 }
 
-function formatTimePart(dateStr: string | null | undefined, timezone: string, locale: string): string {
+function formatTimePart(dateStr: string | null | undefined, timezone: string): string {
   if (!dateStr) return '';
   try {
     const d = new Date(dateStr);
-    return d.toLocaleString(locale, {
+    return d.toLocaleString('en-US', {
       timeZone: timezone,
       hour: '2-digit',
       minute: '2-digit',
@@ -281,10 +281,10 @@ function formatTimePart(dateStr: string | null | undefined, timezone: string, lo
 }
 
 // Build a flat export row from an activity
-function activityToRow(activity: any, timezone: string, translations: Record<string, string>, locale: string): Record<string, string> {
+function activityToRow(activity: any, timezone: string, translations: Record<string, string>): Record<string, string> {
   const type = detectActivityType(activity);
   const dateTime = getActivityDateTime(activity);
-  const { date, time } = formatDateParts(dateTime, timezone, locale);
+  const { date, time } = formatDateParts(dateTime, timezone);
 
   // Determine start/end times for duration activities
   let startTime = '';
@@ -292,12 +292,12 @@ function activityToRow(activity: any, timezone: string, translations: Record<str
   let duration = '';
 
   if (type === 'sleep' || type === 'pump' || type === 'play') {
-    startTime = formatTimePart(activity.startTime, timezone, locale);
-    endTime = formatTimePart(activity.endTime, timezone, locale);
+    startTime = formatTimePart(activity.startTime, timezone);
+    endTime = formatTimePart(activity.endTime, timezone);
     duration = formatDuration(activity.duration, translations);
   } else if (type === 'feed' && activity.startTime) {
-    startTime = formatTimePart(activity.startTime, timezone, locale);
-    endTime = formatTimePart(activity.endTime, timezone, locale);
+    startTime = formatTimePart(activity.startTime, timezone);
+    endTime = formatTimePart(activity.endTime, timezone);
     duration = formatFeedDuration(activity.feedDuration, translations);
   }
 
@@ -381,8 +381,6 @@ async function handleGet(req: NextRequest, authContext: AuthResult) {
 
     // Load translations
     const translations = loadTranslations(language);
-    // UK English gets day-first dates; every other language keeps the existing format
-    const locale = language.toLowerCase() === 'en-gb' ? 'en-GB' : 'en-US';
 
     // Convert dates
     const startDateUTC = startDate ? toUTC(startDate) : undefined;
@@ -538,7 +536,7 @@ async function handleGet(req: NextRequest, authContext: AuthResult) {
     ].sort((a, b) => getActivityTime(b) - getActivityTime(a));
 
     // Build export rows
-    const rows = allActivities.map(activity => activityToRow(activity, timezone, translations, locale));
+    const rows = allActivities.map(activity => activityToRow(activity, timezone, translations));
 
     if (rows.length === 0) {
       return NextResponse.json<ApiResponse<null>>(
