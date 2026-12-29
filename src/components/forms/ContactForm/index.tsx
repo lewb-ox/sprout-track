@@ -9,6 +9,7 @@ import { Button } from '@/src/components/ui/button';
 import { useToast } from '@/src/components/ui/toast';
 import { handleExpirationError } from '@/src/lib/expiration-error-handler';
 import { useLocalization } from '@/src/context/localization';
+import { SUGGESTED_CONTACT_ROLES } from '@/src/constants/contactRoles';
 
 /**
  * ContactForm Component
@@ -342,6 +343,16 @@ const ContactForm: React.FC<ContactFormProps> = ({
     }
   };
   
+  // Role stays free text; the list only offers common choices
+  const roleListId = `${formId}-role-suggestions`;
+  const roleSuggestions = (
+    <datalist id={roleListId}>
+      {SUGGESTED_CONTACT_ROLES.map((role) => (
+        <option key={role} value={t(role)} />
+      ))}
+    </datalist>
+  );
+
   if (appearance === 'storybook') {
     return (
       <StorybookDrawer
@@ -379,8 +390,10 @@ const ContactForm: React.FC<ContactFormProps> = ({
               <label className="sb-fl" htmlFor="sbCoRole">{t('Role')}</label>
               <input id="sbCoRole" className="sb-fi" placeholder={t('Pediatrician, grandma, sitter…')}
                 name="role"
+                list={roleListId}
                 value={formData.role}
                 onChange={handleChange} />
+              {roleSuggestions}
               {errors.role && <p className="sb-form-error">{errors.role}</p>}
             </div>
           </div>
@@ -471,6 +484,7 @@ const ContactForm: React.FC<ContactFormProps> = ({
                     type="text"
                     id={`${formId}-role`}
                     name="role"
+                    list={roleListId}
                     value={formData.role}
                     onChange={handleChange}
                     className="w-full pl-9"
@@ -478,6 +492,7 @@ const ContactForm: React.FC<ContactFormProps> = ({
                     aria-invalid={errors.role ? true : undefined}
                     aria-describedby={errors.role ? `${formId}-role-error` : undefined}
                   />
+                  {roleSuggestions}
                   <Briefcase className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" aria-hidden="true" />
                 </div>
                 {errors.role && (
