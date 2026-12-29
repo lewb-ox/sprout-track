@@ -17,7 +17,6 @@ const DAYS_PER_MONTH = 30.4375;
 const MIN_GESTATION_DAYS = MIN_GESTATION_WEEKS * 7;
 const MAX_GESTATION_DAYS = MAX_GESTATION_WEEKS * 7 + 6;
 const DAY_MS = 86_400_000;
-const HOUR_MS = 3_600_000;
 
 /** API validation: null/undefined clear or skip the field. */
 export function isValidGestationDays(value: unknown): value is number | null | undefined {
@@ -47,17 +46,54 @@ export function gestationCorrectionDays(gestationDays: number | null | undefined
     : TERM_GESTATION_DAYS - gestationDays;
 }
 
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** An IANA time zone name this runtime knows, such as Europe/London. */
+export function isValidTimeZone(value: unknown): value is string {
+  if (typeof value !== 'string' || value === '') return false;
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The calendar date a moment falls on in a time zone, as UTC midnight, so that
+ * two of them always differ by whole days whatever the clocks did in between.
+ */
+export function calendarDate(moment: Date, timeZone: string): Date {
+  let formatter = dateFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+    });
+    dateFormatters.set(timeZone, formatter);
+  }
+  const parts = formatter.formatToParts(moment);
+  const get = (type: string) => Number(parts.find(part => part.type === type)?.value);
+  return new Date(Date.UTC(get('year'), get('month') - 1, get('day')));
+}
+
 /**
  * Age in months to use on a growth chart. Can be negative: a preterm baby
  * measured before the due date has not reached corrected age zero yet.
  *
  * Without a recorded gestation, ages are exactly what
  * calculateGrowthAgeMonths returns.
+ *
+ * `timeZone` is the family's: birth dates are saved as local midnight, so the
+ * birth and measurement dates can only be read correctly there.
  */
 export function growthAgeMonths(
   birthDateInput: Date | string,
   targetDateInput: Date | string,
   gestationDays: number | null | undefined,
+  timeZone: string,
 ): number {
   const birth = new Date(birthDateInput);
   const target = new Date(targetDateInput);
@@ -66,11 +102,14 @@ export function growthAgeMonths(
   const correctionDays = gestationCorrectionDays(gestationDays);
   if (correctionDays === 0) return calculateGrowthAgeMonths(birth, target);
 
-  // Birth dates are saved as local midnight, so a date saved during summer time
-  // is an hour off one saved in winter. The spare hour keeps whole days whole.
-  const elapsedDays = Math.floor((target.getTime() - birth.getTime() + HOUR_MS) / DAY_MS);
+  const birthDay = calendarDate(birth, timeZone);
+  const targetDay = calendarDate(target, timeZone);
+  const elapsedDays = Math.round((targetDay.getTime() - birthDay.getTime()) / DAY_MS);
   const correctedDays = Math.max(0, elapsedDays) - correctionDays;
   if (correctedDays < 0) return correctedDays / DAYS_PER_MONTH;
 
-  return calculateGrowthAgeMonths(new Date(birth.getTime() + correctionDays * DAY_MS), target);
+  return calculateGrowthAgeMonths(
+    new Date(birthDay.getTime() + correctionDays * DAY_MS),
+    targetDay,
+  );
 }

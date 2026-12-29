@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '../../../../db';
 import { ApiResponse, MonthlyReport, GrowthMetric, GrowthChartData, GrowthChartPoint } from '../../../../types';
 import { withAuthContext, AuthResult } from '../../../../utils/auth';
-import { formatForResponse } from '../../../../utils/timezone';
+import { formatForResponse, getSystemTimezone } from '../../../../utils/timezone';
 import { toCdcWeightKg, fromCdcWeightKg } from '@/src/utils/weightUnits';
 import { isDirtyDiaper } from '@/src/utils/diaperStats';
 import { effectiveGrowthStandard } from '@/src/utils/growthStandard';
-import { growthAgeMonths } from '@/src/utils/gestation';
+import { growthAgeMonths, isValidTimeZone } from '@/src/utils/gestation';
 import {
   buildGrowthReferenceChartPoints,
   createGrowthReferenceSegments,
@@ -229,7 +229,15 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
   const sex = baby.gender === 'MALE' ? 1 : baby.gender === 'FEMALE' ? 2 : null;
   // Growth ages are corrected when gestational age at birth is recorded.
   const gestationDays = baby.gestationAtBirthDays;
-  const maxAgeMonths = Math.ceil(growthAgeMonths(birthDate, endOfMonth, gestationDays));
+  // Dates are read in the viewer's time zone, so a late-evening entry keeps its own day.
+  const requestedTimeZone = new URL(req.url).searchParams.get('timezone');
+  const systemTimeZone = getSystemTimezone();
+  const timeZone = isValidTimeZone(requestedTimeZone)
+    ? requestedTimeZone
+    : isValidTimeZone(systemTimeZone) ? systemTimeZone : 'UTC';
+  // Midday, so that a past month ends on its last day in every time zone.
+  const lastDayOfMonth = isCurrentMonth ? now : new Date(Date.UTC(year, month, 0, 12));
+  const maxAgeMonths = Math.ceil(growthAgeMonths(birthDate, lastDayOfMonth, gestationDays, timeZone));
 
   // Fetch family settings for display units and the selected growth standard
   const familySettings = await prisma.settings.findFirst({
@@ -241,7 +249,7 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
 
   // Choose the standard for the whole report from the baby's age at the end of the
   // report month; WHO past 24 months automatically falls back to CDC.
-  const reportAgeMonths = growthAgeMonths(birthDate, endOfMonth, gestationDays);
+  const reportAgeMonths = growthAgeMonths(birthDate, lastDayOfMonth, gestationDays, timeZone);
   const growthStandard = effectiveGrowthStandard(
     familySettings?.growthChartStandard,
     reportAgeMonths,
@@ -333,7 +341,7 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
   ): GrowthMetric | null {
     if (!measurement) return null;
     const measDate = new Date(measurement.date);
-    const babyAgeMonths = growthAgeMonths(birthDate, measDate, gestationDays);
+    const babyAgeMonths = growthAgeMonths(birthDate, measDate, gestationDays, timeZone);
 
     let percentile: number | null = null;
     if (sex) {
@@ -445,7 +453,7 @@ async function handleGet(req: NextRequest, authContext: AuthResult): Promise<Nex
       const measurementDate = new Date(measurement.date);
       if (measurementDate > endOfMonth) return [];
 
-      const measurementAgeMonths = growthAgeMonths(birthDate, measurementDate, gestationDays);
+      const measurementAgeMonths = growthAgeMonths(birthDate, measurementDate, gestationDays, timeZone);
       const referenceValue = toCdcUnit(
         measurement.value,
         measurement.unit,
