@@ -8,6 +8,7 @@ import { legacyOzToLb } from '@/src/utils/weightUnits';
 import * as ExcelJS from 'exceljs';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { localizeSleepLocation } from '@/src/utils/sleepLocationUtils';
 
 // Load translations for a given language code
 function loadTranslations(lang: string): Record<string, string> {
@@ -192,7 +193,7 @@ function getDetails(activity: any, type: string, translations: Record<string, st
   const parts: string[] = [];
   switch (type) {
     case 'sleep':
-      if (activity.location) parts.push(`${t('Location', translations)}: ${t(activity.location, translations)}`);
+      if (activity.location) parts.push(`${t('Location', translations)}: ${localizeSleepLocation(activity.location, key => t(key, translations))}`);
       if (activity.quality) parts.push(`${t('Quality', translations)}: ${t(activity.quality, translations)}`);
       break;
     case 'feed':

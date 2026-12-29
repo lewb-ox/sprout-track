@@ -123,6 +123,8 @@ describe('timeline export route', () => {
     mocks.prisma.sleepLog.findMany.mockResolvedValue([
       { ...nap, id: 'sleep-1', startTime, endTime: startTime, location: 'Crib' },
       { ...nap, id: 'sleep-2', startTime, endTime: startTime, location: 'Sofa at home' },
+      // Custom name that is also a translation key
+      { ...nap, id: 'sleep-3', startTime, endTime: startTime, location: 'Bed' },
     ]);
 
     const request = exportRequest('csv');
@@ -130,5 +132,7 @@ describe('timeline export route', () => {
 
     expect(csv).toContain('Łóżeczko');
     expect(csv).toContain('Sofa at home');
+    expect(csv).toContain(': Bed');
+    expect(csv).not.toContain('Łóżko');
   });
 });
