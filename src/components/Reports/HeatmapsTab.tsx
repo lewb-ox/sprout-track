@@ -217,7 +217,7 @@ const HeatmapsTab: React.FC<HeatmapsTabProps> = ({
                             backgroundColor,
                             opacity: getSlotOpacity(intensity),
                           }}
-                          title={intensity > 0 ? `${HEATMAP_LABELS[type]}: ${Math.round(intensity * data.maxCount)}` : undefined}
+                          title={intensity > 0 ? `${t(HEATMAP_LABELS[type])}: ${Math.round(intensity * data.maxCount)}` : undefined}
                         />
                       );
                     })}
